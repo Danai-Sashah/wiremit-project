@@ -60,6 +60,57 @@ class TransferControllerTest {
                 .andExpect(jsonPath("$.status").value("ok"));
     }
 
+    // ---------- Swagger / OpenAPI ----------
+
+    @Test
+    void openApiDocsListAllEndpoints() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.title").value("Wiremit Transfers API"))
+                .andExpect(jsonPath("$.paths['/health']").exists())
+                .andExpect(jsonPath("$.paths['/transfers']").exists())
+                .andExpect(jsonPath("$.paths['/transfers/{id}']").exists())
+                .andExpect(jsonPath("$.paths['/transfers/{id}/cancel']").exists())
+                .andExpect(jsonPath("$.paths['/customers/{id}/transfers']").exists());
+    }
+
+    // ---------- GET /customers, GET /customers/{id}/recipients (used by the web page) ----------
+
+    @Test
+    void listsCustomers() throws Exception {
+        mockMvc.perform(get("/customers"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].fullName", hasItems("Alice Test", "Bob Test")));
+    }
+
+    @Test
+    void listsOnlyThatCustomersRecipients() throws Exception {
+        mockMvc.perform(get("/customers/" + alice.getId() + "/recipients"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id").value(alicesRecipient.getId()))
+                .andExpect(jsonPath("$[0].fullName").value("Alice's Mum"));
+    }
+
+    @Test
+    void recipientsOfUnknownCustomerReturns404() throws Exception {
+        mockMvc.perform(get("/customers/999999/recipients"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void corsAllowsLocalDevOriginOnly() throws Exception {
+        mockMvc.perform(options("/transfers")
+                        .header("Origin", "http://localhost:5500")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5500"));
+        mockMvc.perform(options("/transfers")
+                        .header("Origin", "https://evil.example.com")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isForbidden());
+    }
+
     // ---------- POST /transfers ----------
 
     @Nested

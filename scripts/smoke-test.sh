@@ -13,6 +13,8 @@ check() { # name expected actual
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
 check "GET /health" 200 "$(code "$BASE/health")"
+check "GET /swagger-ui/index.html" 200 "$(code "$BASE/swagger-ui/index.html")"
+check "GET /v3/api-docs" 200 "$(code "$BASE/v3/api-docs")"
 
 created=$(curl -s -X POST "$BASE/transfers" -H 'Content-Type: application/json' \
   -d '{"customerId":1,"recipientId":1,"amount":100}' -w '\n%{http_code}')

@@ -34,3 +34,6 @@ build/
 .vscode/
 ### Take-home brief: do not publish it ###
 docs/
+
+### macOS ###
+.DS_Store

@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wiremit Transfers</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#send" class="brand" aria-label="Transfers home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>
+        </span>
+        <span class="brand-name">Transfers</span>
+      </a>
+
+      <nav class="tabs" aria-label="Main">
+        <a href="#send" class="tab" data-tab="send">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+          Send
+        </a>
+        <a href="#transfers" class="tab" data-tab="transfers">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+          Transfers
+        </a>
+        <a href="#find" class="tab" data-tab="find">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          Find
+        </a>
+      </nav>
+
+      <div class="topbar-right">
+        <a class="link link-quiet" href="/api/swagger-ui/index.html" target="_blank" rel="noopener" id="swagger-link">API docs ↗</a>
+        <span id="health" class="status-dot" title="GET /health"><span class="dot"></span><span class="status-text">Checking…</span></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="container">
+    <div class="page-head">
+      <div>
+        <h1 id="page-title">Send money</h1>
+        <p id="page-subtitle" class="subtitle"></p>
+      </div>
+      <!-- Customer picker: shown on the Send and Transfers views -->
+      <div class="customer-picker" id="customer-card">
+        <label for="customer" class="label">Customer</label>
+        <div class="select-with-avatar">
+          <span class="avatar" id="customer-avatar" aria-hidden="true">?</span>
+          <select id="customer" class="input" disabled>
+            <option>Loading customers…</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- View: Send -->
+    <section class="view" data-view="send" data-narrow hidden>
+      <div class="card">
+        <form id="create-form" novalidate>
+          <label for="recipient" class="label">Recipient</label>
+          <select id="recipient" class="input" required></select>
+
+          <label for="amount" class="label">Amount</label>
+          <div class="money-input">
+            <span class="money-prefix">USD</span>
+            <input id="amount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+          </div>
+          <div class="chips" aria-label="Quick amounts">
+            <button type="button" class="chip" data-amount="50">50</button>
+            <button type="button" class="chip" data-amount="100">100</button>
+            <button type="button" class="chip" data-amount="250">250</button>
+            <button type="button" class="chip" data-amount="500">500</button>
+            <button type="button" class="chip" data-amount="1000">1,000</button>
+          </div>
+          <p id="amount-hint" class="hint">Between USD 10 and USD 1,000.</p>
+
+          <dl class="summary" aria-live="polite">
+            <div><dt>Amount</dt><dd id="preview-amount">–</dd></div>
+            <div><dt>Fee <span class="muted">(3%, min USD 2.00)</span></dt><dd id="preview-fee">–</dd></div>
+            <div class="summary-total"><dt>You pay</dt><dd id="preview-total">–</dd></div>
+          </dl>
+
+          <button type="submit" class="btn btn-primary btn-block" id="create-btn">Send transfer</button>
+        </form>
+      </div>
+      <div id="create-result" class="result" aria-live="polite"></div>
+    </section>
+
+    <!-- View: Transfers list -->
+    <section class="view" data-view="transfers" hidden>
+      <div class="stats" id="stats"></div>
+
+      <div class="card card-flush">
+        <div class="card-head">
+          <div class="segmented" id="status-filter" role="radiogroup" aria-label="Filter by status">
+            <button type="button" role="radio" data-status="" class="seg active" aria-checked="true">All</button>
+            <button type="button" role="radio" data-status="PENDING" class="seg" aria-checked="false">Pending</button>
+            <button type="button" role="radio" data-status="PAID" class="seg" aria-checked="false">Paid</button>
+            <button type="button" role="radio" data-status="FAILED" class="seg" aria-checked="false">Failed</button>
+            <button type="button" role="radio" data-status="CANCELLED" class="seg" aria-checked="false">Cancelled</button>
+          </div>
+          <button type="button" class="btn btn-sm" id="refresh-btn">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg>
+            Refresh
+          </button>
+        </div>
+        <div id="list-error" class="result result-pad"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Transfer</th>
+                <th>Recipient</th>
+                <th class="num">Amount</th>
+                <th class="num">Fee</th>
+                <th class="num">Total</th>
+                <th>Status</th>
+                <th><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="transfers-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- View: Find -->
+    <section class="view" data-view="find" data-narrow hidden>
+      <div class="card">
+        <form id="lookup-form" class="search" novalidate>
+          <label for="lookup-id" class="sr-only">Transfer ID</label>
+          <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="lookup-id" type="text" inputmode="numeric" placeholder="Transfer ID, e.g. 2" autocomplete="off">
+          <button type="submit" class="btn btn-primary">Search</button>
+        </form>
+      </div>
+      <div id="lookup-result" class="result" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <footer class="footer">Transfers service · amounts in USD · fee 3% (min USD 2.00)</footer>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

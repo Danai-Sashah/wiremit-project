@@ -1,7 +1,8 @@
-# Wiremit Transfers API
+# Wiremit Transfers
 
 First version of Wiremit's transfers service: customers send USD to their saved recipients.
-Spring Boot 3 (Java 17) + PostgreSQL 16, containerised with Docker Compose, tested in GitHub Actions.
+Spring Boot 3 (Java 17) API + PostgreSQL 16 + a plain HTML/JavaScript web page, all started with one
+Docker Compose command and tested in GitHub Actions.
 
 ## Where I focused and why
 
@@ -19,9 +20,10 @@ trying to run it would probably hit problems. So I spent most of my time making 
   1. **Tests**: all unit and API tests (`./mvnw verify`).
   2. **Smoke test**: builds and starts the real stack with Docker Compose, calls every endpoint
      (`scripts/smoke-test.sh`), and runs `queries.sql` against the seeded Postgres. This proves the thing we ship
-     actually starts and works, not just that the tests pass.
+     actually starts and works, not just that the tests pass. It also checks that the web page and its `/api` proxy work.
 
-I picked this over a frontend because I wanted the backend to be reliable first. A nice UI doesn't help if the service won't start.
+I made the backend reliable first, because a nice UI doesn't help if the service won't start. Once that was solid I
+added a simple web page (plain HTML + JavaScript, no framework or build step) to create, view and cancel transfers.
 
 ## How to start the service
 
@@ -32,11 +34,14 @@ cp .env.example .env          # then change POSTGRES_PASSWORD
 docker compose up --build
 ```
 
+- **Web page: http://localhost:3000** (create, look up, list, filter and cancel transfers)
 - API: http://localhost:8080 (check http://localhost:8080/health → `{"status":"ok"}`)
+- **Swagger UI: http://localhost:8080/swagger-ui.html** (try every endpoint from the browser).
+  OpenAPI JSON: http://localhost:8080/v3/api-docs
 - Stop: `Ctrl + C`, then `docker compose down`
 - Reset the database to the sample data: `docker compose down -v && docker compose up --build`
   (the schema and seed files only run when the database volume is empty)
-- If port 5432 or 8080 is already in use on your machine, change `DB_PORT` / `API_PORT` in `.env`.
+- If port 5432, 8080 or 3000 is already in use on your machine, change `DB_PORT` / `API_PORT` / `WEB_PORT` in `.env`.
 
 ### Try it
 
@@ -76,13 +81,16 @@ cd backend
 ./mvnw test
 ```
 
-47 tests:
+52 tests:
 - `FeeCalculatorTest`: the five cases from the brief, plus rounding, minimum-fee and invalid-input cases.
 - `TransferControllerTest`: every endpoint over HTTP (MockMvc → service → JPA → DB): valid create, boundary amounts,
   out-of-range / too many decimals / missing fields / bad JSON, unknown customer or recipient, someone else's recipient,
-  404s, cancel → 200 then 409, 409 for PAID/FAILED/CANCELLED, list newest-first, status filter, invalid status.
+  404s, cancel → 200 then 409, 409 for PAID/FAILED/CANCELLED, list newest-first, status filter, invalid status,
+  and that the OpenAPI docs list every endpoint.
 
 ## API
+
+Interactive docs: **Swagger UI** at `/swagger-ui.html` (generated with springdoc-openapi).
 
 | Endpoint | Success | Errors |
 |---|---|---|
@@ -91,6 +99,8 @@ cd backend
 | `GET /transfers/{id}` | 200 | 404 |
 | `PATCH /transfers/{id}/cancel` | 200 (status `CANCELLED`) | 404, 409 if not PENDING |
 | `GET /customers/{id}/transfers[?status=]` | 200, newest first | 404 unknown customer, 400 invalid status |
+| `GET /customers` *(extra, for the web page)* | 200 | |
+| `GET /customers/{id}/recipients` *(extra, for the web page)* | 200 | 404 unknown customer |
 
 Every error has the same JSON shape:
 
@@ -104,6 +114,7 @@ Every error has the same JSON shape:
 ```
 backend/            Spring Boot API (Maven, Dockerfile)
   src/main/java/com/wiremit/transfers/
+    config/         Swagger / OpenAPI setup
     controller/     HTTP endpoints
     service/        business rules (TransferService, FeeCalculator)
     repositories/   Spring Data JPA
@@ -116,8 +127,32 @@ db/
 scripts/smoke-test.sh   end-to-end check against a running stack
 .github/workflows/ci.yml
 docker-compose.yml, .env.example
-frontend/           (not started, see "What I'd do next")
+frontend/           web page: index.html, app.js, styles.css, served by nginx (Dockerfile, nginx.conf)
 ```
+
+## Web page (frontend/)
+
+Plain HTML, CSS and JavaScript (no framework, no build step), served by nginx at http://localhost:3000.
+Three tabs, one view at a time (the URL hash picks the view, so links like `#find/12` work):
+
+- **Send** (`#send`): pick the customer and one of their saved recipients, type an amount or tap a quick amount.
+  The amount, fee and total are previewed as you type; the server still calculates the real fee. Invalid amounts
+  are sent to the API on purpose, so you see the API's own 400 message. On success a receipt is shown.
+- **Transfers** (`#transfers`): the customer's transfers, newest first, with summary tiles (count, amount sent,
+  fees, pending), a status filter and a **Cancel** button on PENDING transfers.
+- **Find** (`#find`, `#find/{id}`): look up any transfer by ID and cancel it if it's still PENDING;
+  unknown IDs show the API's 404 message.
+- The top bar shows whether the API is online (polls `GET /health`) and links to Swagger UI.
+
+nginx forwards `/api/*` to the API container, so the page and API share one origin and the browser needs no CORS.
+If you serve `frontend/` some other way (e.g. VS Code Live Server), set `window.API_BASE = 'http://localhost:8080'`
+in `frontend/config.js`; the API allows `localhost` origins via CORS.
+
+To fill its dropdowns the page uses two small read-only endpoints I added: `GET /customers` and
+`GET /customers/{id}/recipients`.
+
+All API data is written into the page with `textContent` (only fixed icon SVGs use `innerHTML`), so a name like
+`<script>` can't run as code.
 
 ## Design decisions
 
@@ -153,6 +188,4 @@ frontend/           (not started, see "What I'd do next")
 - An `Idempotency-Key` header on `POST /transfers`, so a retried request can't create a duplicate payment.
 - Schema migrations with Flyway instead of init scripts, and run the integration tests against real Postgres (Testcontainers).
 - Pagination on `GET /customers/{id}/transfers`.
-- OpenAPI/Swagger docs.
-- A simple web page to create and view transfers (`frontend/`).
 - Structured logging and metrics (Spring Boot Actuator).
